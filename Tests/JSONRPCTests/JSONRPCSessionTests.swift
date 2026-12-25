@@ -49,6 +49,35 @@ final class JSONRPCSessionTests: XCTestCase {
 		}
 	}
 
+	func testSendingFailsAfterTheChannelClosed() async throws {
+		struct SendingFailed: Error {}
+
+		let data = DataChannel.DataSequence.makeStream()
+		let answered = AsyncStream<Void>.makeStream()
+
+		let channel = DataChannel(
+			writeHandler: { _ in
+				// the channel closes while this is still sending
+				data.continuation.finish()
+				for await _ in answered.stream {}
+				throw SendingFailed()
+			},
+			dataSequence: data.stream
+		)
+		let session = JSONRPCSession(channel: channel)
+
+		do {
+			let _: TestResponse = try await session.sendRequest("hello", method: "mymethod")
+			XCTFail("the request should fail")
+		} catch {
+			XCTAssertFalse(error is SendingFailed)
+		}
+
+		// answering the request a second time would crash
+		answered.continuation.finish()
+		try await Task.sleep(nanoseconds: 100_000_000)
+	}
+
 	func testSendNotification() async throws {
 		let pair = DataChannel.DataSequence.makeStream()
 

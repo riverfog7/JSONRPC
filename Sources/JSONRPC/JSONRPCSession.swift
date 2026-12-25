@@ -262,10 +262,8 @@ extension JSONRPCSession {
 			do {
 				try await encodeAndWrite(request)
 			} catch {
-				responseHandler(.failure(error))
-
-				self.responders[key] = nil
-				return
+				// it was already answered if the channel closed in the meantime
+				self.responders.removeValue(forKey: key)?(.failure(error))
 			}
 		}
 	}
